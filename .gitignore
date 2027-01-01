@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.srt
+*.csv
+*.log
+*.zip

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>CueParity — Bilingual subtitle audit</title>
+<style>
+:root{color-scheme:dark;--bg:#111827;--panel:#1c2637;--line:#344155;--fg:#ecf1fa;--muted:#b9c7d8;--accent:#78e4c0;--warn:#ffd28a;--bad:#ff9c9c}*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--fg)}main{max-width:1180px;margin:auto;padding:22px 20px 70px}header{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap}h1{font-size:clamp(30px,5vw,52px);line-height:1.05;margin:12px 0;color:var(--accent);letter-spacing:-2px}h2{font-size:20px;margin:0 0 12px}p{color:var(--muted);margin:5px 0 16px}.pill{padding:6px 12px;border:1px solid var(--line);border-radius:100px;font-size:12px;color:var(--accent)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:18px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.box{border:1px dashed #65728a;padding:16px;border-radius:12px;min-width:0}.box label{display:block;font-weight:700;margin-bottom:8px}input[type=file]{max-width:100%;width:100%;margin:4px 0;color:var(--muted)}.name{overflow-wrap:anywhere;font-size:13px;margin:6px 0;color:var(--muted)}button,select,input[type=number]{font:inherit;color:var(--fg);background:#24344a;border:1px solid #63758a;border-radius:9px;padding:9px 12px}button{cursor:pointer;font-weight:650}button:disabled{opacity:.45;cursor:default}button.primary{background:#78e4c0;border-color:#78e4c0;color:#0b2c28}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #78e4c0;outline-offset:3px}.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.controls label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.controls input[type=number]{width:110px}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.card{padding:14px;background:#121d2c;border-radius:12px;min-width:0}.card b{display:block;font-size:27px;color:var(--accent)}.card span{font-size:13px;color:var(--muted)}.table-wrap{overflow:auto;max-height:560px}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}th,td{padding:10px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{position:sticky;top:0;background:#253248;color:var(--muted);white-space:nowrap}td.text{white-space:pre-wrap;overflow-wrap:anywhere;min-width:180px}.good{color:var(--accent)}.partial{color:var(--warn)}.missing,.error{color:var(--bad)}small{color:var(--muted)}#status{min-height:22px;margin:10px 0}#issues{padding-left:22px}#issues li{margin-bottom:5px}.pager{display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap}.footer{border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:13px}@media(max-width:650px){main{padding:16px 12px 35px}.grid{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.panel{padding:12px}.controls{align-items:flex-start}th,td{padding:8px 5px}}
+</style></head><body><main>
+<header><div><div class="pill">OFFLINE · READ ONLY · MIT</div><h1>CueParity</h1><p>Bilingual subtitle audit · 雙語字幕核對</p></div><button id="demo">Try demo / 試用範例</button></header>
+<section class="panel"><h2>1. Choose two SRT tracks / 選擇兩份字幕</h2>
+<p>Check timing coverage in both directions. Files stay in this browser; the original files are never changed.</p>
+<div class="grid"><div class="box"><label for="fileA">Track A · 原文</label><input id="fileA" type="file" accept=".srt,text/plain"><div class="name" id="nameA">No file selected</div></div><div class="box"><label for="fileB">Track B · 翻譯</label><input id="fileB" type="file" accept=".srt,text/plain"><div class="name" id="nameB">No file selected</div></div></div>
+<div class="controls"><label for="offset">Track B offset (ms)<input type="number" id="offset" min="-600000" max="600000" step="50" value="0"></label><label for="threshold">Coverage threshold (%)<input type="number" id="threshold" min="1" max="100" value="90"></label><button class="primary" id="audit" disabled>Audit / 開始檢查</button><button id="reset">Clear / 清除</button></div>
+<p id="status" aria-live="polite"></p><small>Positive offset moves B later. A low coverage score indicates a time gap, not necessarily missing translation. UTF-8 SRT only; up to 5 MiB and 20,000 cues per track.</small></section>
+<section class="panel" id="results" hidden><h2>2. Review results / 檢查結果</h2>
+<div class="cards"><div class="card"><b id="aRate">—</b><span>A timing covered by B</span></div><div class="card"><b id="bRate">—</b><span>B timing covered by A</span></div><div class="card"><b id="flagged">—</b><span>Cues to review</span></div><div class="card"><b id="problemCount">—</b><span>File / timing issues</span></div></div>
+<div id="issueBox" hidden><h3>File / timing issues</h3><ul id="issues"></ul></div>
+<div class="controls"><label for="filter">Show<select id="filter"><option value="flagged">Needs review</option><option value="all">All cues</option><option value="missing">Missing coverage</option><option value="partial">Partial coverage</option><option value="covered">Covered</option></select></label><label for="side">Track<select id="side"><option value="both">Both tracks</option><option value="A">A → B</option><option value="B">B → A</option></select></label><button id="export">Export timing CSV / 匯出</button></div>
+<p><small>Coverage is the fraction of each cue's duration overlapped by the union of the other track's cues. Split translations may be covered by multiple cues; overlaps never count twice. CSV contains cue blocks, times, statuses and issue codes only, not subtitle text or filenames.</small></p>
+<div class="table-wrap" tabindex="0" aria-label="Subtitle audit results"><table><thead><tr><th>Track / cue</th><th>Start → end</th><th>Coverage</th><th>Status</th><th>Subtitle text (local only)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="pager"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div></section>
+<div class="footer">CueParity v0.1.0 · Timing-only QA: cannot determine translation accuracy, speech timing, or audio content. No analytics, external libraries, servers, or automatic fixes.</div>
+</main>
+<script id="core">
+"use strict";
+const LIMIT=20000, MAX_BYTES=5*1024*1024;
+function parseTime(s) {
+  const m=/^(\d{2,}):([0-5]\d):([0-5]\d)[,.](\d{3})$/.exec(s.trim());
+  if(!m) return null;
+  const n=(((Number(m[1])*60+Number(m[2]))*60+Number(m[3]))*1000+Number(m[4]));
+  return Number.isSafeInteger(n) && n<=7*86400000 ? n:null;
+}
+function parseSrt(raw) {
+  const cues=[],issues=[];
+  const blocks=raw.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").trim().split(/\n[ \t]*\n+/);
+  if(!raw.trim()) return {cues,issues:[{block:0,code:"empty"}]};
+  if(blocks.length>LIMIT) throw Error("Too many cue blocks (maximum "+LIMIT+").");
+  for(let i=0;i<blocks.length;i++){
+    const lines=blocks[i].split("\n"), block=i+1;
+    const id=lines[0].trim();
+    if(!/^\d+$/.test(id)){issues.push({block,code:"invalid cue number"});continue;}
+    const t=/^(\S+)\s+-->\s+(\S+)(?:\s+.*)?$/.exec((lines[1]||"").trim());
+    if(!t){issues.push({block,code:"invalid timing line"});continue;}
+    const start=parseTime(t[1]),end=parseTime(t[2]);
+    if(start===null||end===null||end<=start){issues.push({block,code:"invalid time range"});continue;}
+    const text=lines.slice(2).join("\n").trim();
+    if(!text){issues.push({block,code:"empty subtitle text"});continue;}
+    if(cues.length && start<cues[cues.length-1].start) issues.push({block,code:"out of order"});
+    cues.push({id,block,start,end,text});
+  }
+  const seen=new Set();
+  for(const c of cues){if(seen.has(c.id))issues.push({block:c.block,code:"duplicate cue number"});seen.add(c.id);}
+  cues.sort((a,b)=>a.start-b.start||a.end-b.end||a.block-b.block);
+  let maxEnd=-1;
+  for(const c of cues){if(c.start<maxEnd)issues.push({block:c.block,code:"overlapping cues"});maxEnd=Math.max(maxEnd,c.end);}
+  return {cues,issues};
+}
+function union(cues){
+  const ranges=[];
+  for(const c of cues){
+    const last=ranges[ranges.length-1];
+    if(last&&c.start<=last[1])last[1]=Math.max(last[1],c.end);else ranges.push([c.start,c.end]);
+  }
+  let total=0;
+  return ranges.map(([start,end])=>{const r={start,end,prior:total};total+=end-start;return r;});
+}
+// Integral of the union before t; binary search gives logarithmic coverage for each cue.
+function integral(ranges,t){
+  let lo=0,hi=ranges.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(ranges[mid].start<t)lo=mid+1;else hi=mid;}
+  if(lo===0)return 0;
+  const r=ranges[lo-1];return r.prior+Math.max(0,Math.min(t,r.end)-r.start);
+}
+function intersection(rangesA,rangesB){
+  let i=0,j=0,overlap=0;
+  while(i<rangesA.length&&j<rangesB.length){
+    const a=rangesA[i],b=rangesB[j];
+    overlap+=Math.max(0,Math.min(a.end,b.end)-Math.max(a.start,b.start));
+    if(a.end<b.end)i++;else j++;
+  }return overlap;
+}
+function totalDuration(r){const last=r[r.length-1];return last?last.prior+last.end-last.start:0;}
+function auditTracks(a,b,offset=0,threshold=90){
+  if(!Number.isFinite(offset)||offset<-600000||offset>600000||!Number.isInteger(offset))throw Error("Offset must be an integer between -600000 and 600000.");
+  if(!Number.isFinite(threshold)||threshold<1||threshold>100)throw Error("Threshold must be between 1 and 100.");
+  const shifted=b.cues.map(c=>({...c,start:c.start+offset,end:c.end+offset}));
+  const ua=union(a.cues),ub=union(shifted), shared=intersection(ua,ub);
+  const rows=[];
+  for(const [side,cues,other] of [["A",a.cues,ub],["B",shifted,ua]])for(const c of cues){
+    const ms=integral(other,c.end)-integral(other,c.start);
+    const coverage=ms/(c.end-c.start)*100;
+    rows.push({...c,side,coverage,status:ms===0?"missing":coverage+1e-9>=threshold?"covered":"partial"});
+  }
+  rows.sort((x,y)=>x.start-y.start||x.side.localeCompare(y.side)||x.block-y.block);
+  const issues=[...a.issues.map(x=>({...x,side:"A"})),...b.issues.map(x=>({...x,side:"B"}))];
+  for(const c of shifted)if(c.start<0)issues.push({side:"B",block:c.block,code:"shifted start before zero"});
+  return {rows,issues,aRate:totalDuration(ua)?shared/totalDuration(ua)*100:null,bRate:totalDuration(ub)?shared/totalDuration(ub)*100:null,flagged:rows.filter(r=>r.status!=="covered").length};
+}
+function formatTime(ms){
+  const sign=ms<0?"-":"";ms=Math.abs(ms);const pad=(n,d=2)=>String(n).padStart(d,"0");
+  return sign+pad(Math.floor(ms/3600000))+":"+pad(Math.floor(ms/60000)%60)+":"+pad(Math.floor(ms/1000)%60)+","+pad(ms%1000,3);
+}
+function makeCsv(result){
+  return ["kind,track,cue_block,start_ms,end_ms,coverage_percent,status",...result.rows.map(r=>["cue",r.side,r.block,r.start,r.end,r.coverage.toFixed(2),r.status].join(",")),...result.issues.map(i=>["issue",i.side,i.block,"","","",i.code].join(","))].join("\r\n")+"\r\n";
+}
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const tracks={A:null,B:null};let result=null,page=0;const generation={A:0,B:0};
+const names={A:"nameA",B:"nameB"};
+function state(){ $("audit").disabled=!(tracks.A&&tracks.B); }
+function clearResults(){result=null;$("results").hidden=true;}
+async function loadFile(side,file){
+  const rev=++generation[side];clearResults();tracks[side]=null;state();
+  if(!file){$(names[side]).textContent="No file selected";return;}
+  try{
+    if(file.size>MAX_BYTES)throw Error("File exceeds 5 MiB.");
+    const bytes=await file.arrayBuffer();if(rev!==generation[side])return;
+    const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    const parsed=parseSrt(raw);tracks[side]=parsed;$(names[side]).textContent=file.name+" · "+parsed.cues.length+" valid cues";
+    $("status").textContent=parsed.issues.length?"Loaded with "+parsed.issues.length+" issue(s); audit will list them.":"Loaded successfully.";
+  }catch(e){if(rev!==generation[side])return;$(names[side]).textContent="Unable to load";$("status").textContent=e.message;}
+  state();
+}
+$("fileA").addEventListener("change",e=>loadFile("A",e.target.files[0]));
+$("fileB").addEventListener("change",e=>loadFile("B",e.target.files[0]));
+const demoA="1\n00:00:00,500 --> 00:00:03,500\nGood morning!\n\n2\n00:00:04,000 --> 00:00:07,000\nLet's check the map.\n\n3\n00:00:08,000 --> 00:00:11,000\nWe are ready.\n\n4\n00:00:12,000 --> 00:00:15,000\nSee you tomorrow.";
+const demoB="1\n00:00:00,500 --> 00:00:02,000\n早晨！\n\n2\n00:00:02,000 --> 00:00:03,500\n你好。\n\n3\n00:00:04,000 --> 00:00:06,000\n睇下地圖。\n\n4\n00:00:12,000 --> 00:00:15,000\n聽日見。";
+$("demo").onclick=()=>{generation.A++;generation.B++;$("fileA").value=$("fileB").value="";tracks.A=parseSrt(demoA);tracks.B=parseSrt(demoB);$("nameA").textContent="Demo English";$("nameB").textContent="Demo Cantonese";$("offset").value=0;$("threshold").value=90;state();run();};
+$("reset").onclick=()=>{generation.A++;generation.B++;tracks.A=tracks.B=null;$("fileA").value=$("fileB").value="";$("nameA").textContent=$("nameB").textContent="No file selected";$("status").textContent="Cleared.";clearResults();state();};
+function run(){
+  try{
+    if(!tracks.A||!tracks.B)throw Error("Choose both tracks.");
+    if($("offset").value===""||$("threshold").value==="")throw Error("Enter a valid offset and threshold.");
+    result=auditTracks(tracks.A,tracks.B,Number($("offset").value),Number($("threshold").value));
+    $("aRate").textContent=result.aRate===null?"—":result.aRate.toFixed(1)+"%";$("bRate").textContent=result.bRate===null?"—":result.bRate.toFixed(1)+"%";
+    $("flagged").textContent=result.flagged;$("problemCount").textContent=result.issues.length;
+    $("issueBox").hidden=!result.issues.length;$("issues").replaceChildren();
+    for(const i of result.issues.slice(0,200)){const li=document.createElement("li");li.textContent=i.side+" · block "+i.block+" · "+i.code;$("issues").append(li);}
+    if(result.issues.length>200){const li=document.createElement("li");li.textContent="Only first 200 issues displayed. Total: "+result.issues.length;$("issues").append(li);}
+    $("status").textContent=result.issues.length?"Audit complete with file/timing issues. Coverage excludes invalid blocks; review issues first.":"Audit complete. No input syntax or overlap issues detected.";
+    $("results").hidden=false;page=0;render();
+  }catch(e){clearResults();$("status").textContent=e.message;}
+}
+$("audit").onclick=run;
+for(const id of ["filter","side"]){$(id).onchange=()=>{page=0;render();}}
+for(const id of ["offset","threshold"]){$(id).oninput=()=>{if(result){clearResults();$("status").textContent="Settings changed. Run audit again.";}}}
+function cell(tr,txt,cls){const td=document.createElement("td");td.textContent=txt;if(cls)td.className=cls;tr.append(td);}
+function render(){
+  if(!result)return;
+  const f=$("filter").value,s=$("side").value;
+  const found=result.rows.filter(r=>(s==="both"||s===r.side)&&(f==="all"||(f==="flagged"?r.status!=="covered":r.status===f)));
+  const size=100,max=Math.max(0,Math.ceil(found.length/size)-1);
+  page=Math.min(Math.max(0,page),max);
+  $("rows").replaceChildren();
+  for(const r of found.slice(page*size,(page+1)*size)){
+    const tr=document.createElement("tr");cell(tr,r.side+" / "+r.id+" (block "+r.block+")");cell(tr,formatTime(r.start)+" → "+formatTime(r.end));cell(tr,r.coverage.toFixed(1)+"%",r.status==="covered"?"good":r.status);cell(tr,r.status,r.status==="covered"?"good":r.status);cell(tr,r.text,"text");$("rows").append(tr);
+  }
+  $("page").textContent=found.length?((page*size+1)+"–"+Math.min((page+1)*size,found.length)+" of "+found.length):"No matching cues";
+  $("prev").disabled=page===0;$("next").disabled=page>=max;
+}
+$("prev").onclick=()=>{page--;render();};$("next").onclick=()=>{page++;render();};
+$("export").onclick=()=>{
+  if(!result)return;
+  const link=document.createElement("a"),url=URL.createObjectURL(new Blob([makeCsv(result)],{type:"text/csv;charset=utf-8"}));
+  link.href=url;link.download="cueparity-timing-audit.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+</script></body></html>
+
+
